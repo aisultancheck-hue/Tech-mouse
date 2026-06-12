@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 TELEGRAM_API = "https://api.telegram.org/bot{token}/{method}"
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+TAVILY_URL = "https://api.tavily.com/search"
 DATA_DIR = Path("data")
 DOCS_DIR = DATA_DIR / "docs"
 RAG_STORE = DATA_DIR / "rag_store.json"
@@ -426,9 +427,50 @@ def bing_web_search(query, limit=5):
     return results[:limit]
 
 
+def tavily_search(query, limit=7):
+    api_key = os.environ.get("TAVILY_API_KEY")
+    if not api_key:
+        return []
+
+    n = normalize_text(query)
+    topic = "news" if any(word in n for word in ["\u043d\u043e\u0432\u043e\u0441\u0442", "\u0441\u0432\u0435\u0436", "\u0441\u0435\u0433\u043e\u0434\u043d\u044f", "\u0441\u0435\u0439\u0447\u0430\u0441", "news", "latest"]) else "general"
+    payload = {
+        "query": query,
+        "topic": topic,
+        "search_depth": os.environ.get("TAVILY_SEARCH_DEPTH", "advanced"),
+        "max_results": min(max(limit, 1), 20),
+        "include_answer": False,
+        "include_raw_content": False,
+    }
+    if topic == "news":
+        payload["time_range"] = "week"
+
+    response = post_json(
+        TAVILY_URL,
+        payload,
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=30,
+    )
+    results = []
+    for item in (response or {}).get("results", []):
+        title = clean_html_text(item.get("title", ""))
+        url = item.get("url", "")
+        snippet = clean_html_text(item.get("content", "") or item.get("raw_content", ""))
+        published = item.get("published_date") or item.get("publishedDate")
+        if published:
+            snippet = f"{published}. {snippet}"
+        if title or snippet:
+            results.append({"title": title, "url": url, "snippet": snippet, "kind": "tavily"})
+    return results
+
+
 def web_search(query, limit=7):
     results = []
     for variant in web_query_variants(query):
+        try:
+            results.extend(tavily_search(variant, limit=limit))
+        except Exception as error:
+            print(f"Tavily search error: {error}")
         try:
             results.extend(bing_news_search(variant, limit=limit))
         except Exception as error:

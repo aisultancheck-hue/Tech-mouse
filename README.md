@@ -38,6 +38,7 @@ Do not publish `.env`.
 ## AI / RAG / Web
 
 - `GROQ_API_KEY` enables AI answers through Groq.
+- `TAVILY_API_KEY` enables realtime web search through Tavily.
 - Send a PDF file to the bot to index it for RAG.
 - Use `/rag your question` to ask over indexed PDFs.
 - Use `/web your query` to search the web.
