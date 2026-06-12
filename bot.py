@@ -7,11 +7,13 @@ import math
 import operator
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -796,8 +798,33 @@ def handle_document_message(token, message):
     return f"PDF \u0433\u043e\u0442\u043e\u0432: {filename}\n\u0418\u043d\u0434\u0435\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043d\u043e \u0447\u0430\u043d\u043a\u043e\u0432: {count}\n{supabase_note}\n\n\u0422\u0435\u043f\u0435\u0440\u044c \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0439: /rag \u0442\u0432\u043e\u0439 \u0432\u043e\u043f\u0440\u043e\u0441"
 
 
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"ok\n"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        return
+
+
+def start_health_server():
+    port = os.environ.get("PORT")
+    if not port:
+        return
+
+    server = ThreadingHTTPServer(("0.0.0.0", int(port)), HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    print(f"Health server is listening on port {port}.")
+
+
 def main():
     load_env()
+    start_health_server()
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env or environment variables.")
